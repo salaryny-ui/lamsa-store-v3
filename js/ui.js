@@ -1,17 +1,24 @@
 import { getCatalog, findCategory } from './api.js'
-import { addToCart, cartCount } from './cart.js'
-import { getWishlist, isWished, toggleWishlist } from './wishlist.js'
+import { addToCart, cartCount, syncCart } from './cart.js'
+import { getWishlist, isWished, toggleWishlist, pruneWishlist } from './wishlist.js'
+import { bindThemeToggle } from './theme.js'
+import { stockStatus, maxPurchasable } from './stock.js'
 import { currentUser, logout } from './auth.js'
 import { KEYS } from './storage.js'
 
 export const $ = (selector, root = document) => root.querySelector(selector)
 export const formatPrice = (value) => `${value.toLocaleString('en-US')} ₪`
 
-export function escapeHtml(text) {
-  const div = document.createElement('div')
-  div.textContent = text
-  return div.innerHTML
-}
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ENTITIES[c])
+
+// صورة بديلة إذا كان رابط صورة المنتج معطّلًا
+document.addEventListener('error', (e) => {
+  const img = e.target
+  if (img.tagName !== 'IMG' || img.dataset.fallback) return
+  img.dataset.fallback = 'true'
+  img.src = 'images/logo.svg'
+}, true)
 
 const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
 export const ICONS = {
@@ -29,13 +36,15 @@ export const ICONS = {
 }
 
 export function toast(message, { type = 'success', link } = {}) {
-  let box = $('.toasts')
+  // إذا كانت نافذة منبثقة مفتوحة نعرض الرسالة داخلها حتى لا تختفي خلفها
+  const host = $('dialog[open]') ?? document.body
+  let box = $(':scope > .toasts', host)
   if (!box) {
     box = document.createElement('div')
     box.className = 'toasts'
     box.setAttribute('role', 'status')
     box.setAttribute('aria-live', 'polite')
-    document.body.append(box)
+    host.append(box)
   }
   const el = document.createElement('div')
   el.className = `toast toast-${type}`
@@ -96,6 +105,7 @@ export function renderLayout(page) {
         <nav class="nav" id="main-nav" aria-label="القائمة الرئيسية"><ul>${links}</ul></nav>
         <div class="header-actions">
           <div class="account" data-account>${accountHtml()}</div>
+          <button type="button" class="icon-btn" data-theme-toggle></button>
           <a href="wishlist.html" class="icon-btn" data-wish-link>${ICONS.heart}<span class="count" data-count-wishlist hidden></span></a>
           <a href="cart.html" class="icon-btn" data-cart-link>${ICONS.cart}<span class="count" data-count-cart hidden></span></a>
           <button type="button" class="icon-btn menu-btn" aria-controls="main-nav" aria-expanded="false" aria-label="فتح القائمة">${ICONS.menu}</button>
@@ -115,6 +125,7 @@ export function renderLayout(page) {
           <li><a href="login.html">تسجيل الدخول</a></li>
           <li><a href="register.html">إنشاء حساب</a></li>
           <li><a href="checkout.html">إتمام الطلب</a></li>
+          <li><a href="admin.html">لوحة التحكم</a></li>
         </ul></div>
         <div><h3>تواصل معنا</h3><ul>
           <li><a href="tel:+970599000000" dir="ltr">+970 599 000 000</a></li>
@@ -124,6 +135,8 @@ export function renderLayout(page) {
       </div>
       <p class="footer-copy">© ${new Date().getFullYear()} لمسة للإكسسوارات. جميع الحقوق محفوظة.</p>
     </footer>`
+
+  bindThemeToggle($('[data-theme-toggle]'))
 
   const menuBtn = $('.menu-btn')
   menuBtn.addEventListener('click', () => {
@@ -150,28 +163,38 @@ export function renderLayout(page) {
 }
 
 export function productThumb(p, { eager = false } = {}) {
-  return `<img class="thumb thumb-img" src="${p.image}" alt="${p.name}" width="800" height="600"${eager ? '' : ' loading="lazy"'}>`
+  return `<img class="thumb thumb-img" src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" width="800" height="600"${eager ? '' : ' loading="lazy"'}>`
 }
 
 export const wishButton = (p, extraClass = '') => {
   const on = isWished(p.id)
-  return `<button type="button" class="wish-btn ${extraClass}" data-wish="${p.id}" aria-pressed="${on}" aria-label="${on ? 'إزالة' : 'إضافة'} ${p.name} ${on ? 'من' : 'إلى'} المفضلة">${ICONS.heart}</button>`
+  return `<button type="button" class="wish-btn ${extraClass}" data-wish="${p.id}" aria-pressed="${on}" aria-label="${on ? 'إزالة' : 'إضافة'} ${escapeHtml(p.name)} ${on ? 'من' : 'إلى'} المفضلة">${ICONS.heart}</button>`
+}
+
+export function stockNote(p) {
+  const status = stockStatus(p)
+  if (status === 'out') return '<span class="stock-note is-out">نفدت الكمية</span>'
+  if (status === 'off') return '<span class="stock-note is-out">غير متوفر حاليًا</span>'
+  if (status === 'low') return `<span class="stock-note is-low">بقي ${p.quantity} فقط</span>`
+  return ''
 }
 
 export function productCard(p, categories) {
   const category = findCategory(categories, p.category)
-  return `<article class="card">
+  const soldOut = !maxPurchasable(p)
+  return `<article class="card${soldOut ? ' is-sold-out' : ''}">
     <div class="card-media">
       <a href="product.html?id=${p.id}" tabindex="-1" aria-hidden="true">${productThumb(p)}</a>
-      ${p.badge ? `<span class="chip chip-badge">${p.badge}</span>` : ''}
+      ${p.badge ? `<span class="chip chip-badge">${escapeHtml(p.badge)}</span>` : ''}
       ${wishButton(p)}
     </div>
     <div class="card-body">
-      <span class="card-cat">${category?.name ?? ''}</span>
-      <h3><a href="product.html?id=${p.id}" class="card-title">${p.name}</a></h3>
+      <span class="card-cat">${escapeHtml(category?.name)}</span>
+      <h3><a href="product.html?id=${p.id}" class="card-title">${escapeHtml(p.name)}</a></h3>
+      ${stockNote(p)}
       <div class="card-foot">
         <span class="price">${formatPrice(p.price)}</span>
-        <button type="button" class="btn btn-primary" data-add="${p.id}" aria-label="أضف ${p.name} إلى السلة">${ICONS.cart}أضف</button>
+        <button type="button" class="btn btn-primary" data-add="${p.id}" aria-label="أضف ${escapeHtml(p.name)} إلى السلة"${soldOut ? ' disabled' : ''}>${ICONS.cart}${soldOut ? 'نفد' : 'أضف'}</button>
       </div>
     </div>
   </article>`
@@ -183,8 +206,8 @@ export function bindProductActions(container, products, { onWishChange } = {}) {
     const wish = e.target.closest('[data-wish]')
     if (add) {
       const p = products.find((x) => x.id === Number(add.dataset.add))
-      addToCart(p.id)
-      toast(`تمت إضافة «${p.name}» إلى السلة`, { link: { href: 'cart.html', label: 'عرض السلة' } })
+      const added = addToCart(p.id, 1, maxPurchasable(p))
+      toast(added ? `تمت إضافة «${p.name}» إلى السلة` : `أضفت كل الكمية المتوفرة من «${p.name}»`, { type: added ? 'success' : 'error', link: { href: 'cart.html', label: 'عرض السلة' } })
     }
     if (wish) {
       const p = products.find((x) => x.id === Number(wish.dataset.wish))
@@ -226,6 +249,8 @@ export async function withCatalog(container, render, loading = loadingGrid()) {
   container.innerHTML = loading
   try {
     const catalog = await getCatalog()
+    pruneWishlist(catalog.products)
+    syncCart(catalog.products).forEach((note) => toast(note, { type: 'error' }))
     render(catalog)
   } catch (error) {
     console.error(error)

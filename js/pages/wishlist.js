@@ -1,6 +1,7 @@
 import { $, renderLayout, productCard, bindProductActions, withCatalog, emptyState } from '../ui.js'
 import { getWishlist } from '../wishlist.js'
 import { addToCart } from '../cart.js'
+import { maxPurchasable } from '../stock.js'
 import { toast } from '../ui.js'
 
 renderLayout('wishlist')
@@ -31,8 +32,11 @@ withCatalog(root, ({ categories, products }) => {
   root.addEventListener('click', (e) => {
     if (!e.target.closest('[data-all-to-cart]')) return
     const ids = getWishlist()
-    ids.forEach((id) => addToCart(id))
-    toast(`أُضيف ${ids.length} منتج إلى السلة`, { link: { href: 'cart.html', label: 'عرض السلة' } })
+    const added = ids
+      .map((id) => products.find((p) => p.id === id))
+      .filter(Boolean)
+      .filter((p) => addToCart(p.id, 1, maxPurchasable(p)))
+    toast(added.length ? `أُضيف ${added.length} منتج إلى السلة` : 'لا توجد منتجات متوفرة لإضافتها', { type: added.length ? 'success' : 'error', link: { href: 'cart.html', label: 'عرض السلة' } })
   })
   render()
 })

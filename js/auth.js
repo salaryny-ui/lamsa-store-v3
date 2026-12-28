@@ -35,6 +35,18 @@ export async function login({ email, password }) {
   return publicUser(user)
 }
 
+export const DEMO_ADMIN = Object.freeze({ name: 'مدير المتجر', email: 'admin@lamsa.example' })
+
+// دخول تجريبي لأغراض التدريب فقط — ليس نظام مصادقة آمنًا
+export function loginDemoAdmin() {
+  const users = getUsers()
+  if (!users.some((u) => u.email === DEMO_ADMIN.email)) {
+    write(KEYS.users, [...users, { ...DEMO_ADMIN, salt: crypto.randomUUID(), hash: '', createdAt: new Date().toISOString() }])
+  }
+  write(KEYS.session, { email: DEMO_ADMIN.email })
+  return { ...DEMO_ADMIN }
+}
+
 export function currentUser() {
   const session = read(KEYS.session, null)
   const user = session && getUsers().find((u) => u.email === session.email)

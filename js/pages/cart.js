@@ -1,5 +1,7 @@
-import { $, renderLayout, productThumb, withCatalog, emptyState, formatPrice, toast, ICONS, loadingBlock, summaryRows } from '../ui.js'
-import { cartLines, calcTotals, setQty, removeFromCart, clearCart, applyCoupon, removeCoupon, MAX_QTY, SHIPPING, COUPONS } from '../cart.js'
+import { $, renderLayout, escapeHtml, productThumb, withCatalog, emptyState, formatPrice, toast, ICONS, loadingBlock, summaryRows } from '../ui.js'
+import { cartLines, calcTotals, setQty, removeFromCart, clearCart, applyCoupon, removeCoupon, SHIPPING, COUPONS } from '../cart.js'
+
+import { maxPurchasable } from '../stock.js'
 
 renderLayout('cart')
 
@@ -25,13 +27,13 @@ withCatalog(root, ({ products }) => {
           <a href="product.html?id=${p.id}" tabindex="-1" aria-hidden="true">${productThumb(p)}</a>
           <div class="cart-item-info">
             <div class="cart-item-top">
-              <h3><a href="product.html?id=${p.id}">${p.name}</a></h3>
-              <button type="button" class="btn btn-text" data-remove="${p.id}" aria-label="حذف ${p.name} من السلة">${ICONS.trash}حذف</button>
+              <h3><a href="product.html?id=${p.id}">${escapeHtml(p.name)}</a></h3>
+              <button type="button" class="btn btn-text" data-remove="${p.id}" aria-label="حذف ${escapeHtml(p.name)} من السلة">${ICONS.trash}حذف</button>
             </div>
             <span class="unit-price">سعر القطعة: ${formatPrice(p.price)}</span>
             <div class="cart-item-bottom">
-              <div class="qty" role="group" aria-label="كمية ${p.name}">
-                <button type="button" data-qty="${p.id}" data-delta="1" aria-label="زيادة الكمية"${qty >= MAX_QTY ? ' disabled' : ''}>+</button>
+              <div class="qty" role="group" aria-label="كمية ${escapeHtml(p.name)}">
+                <button type="button" data-qty="${p.id}" data-delta="1" aria-label="زيادة الكمية"${qty >= maxPurchasable(p) ? ' disabled' : ''}>+</button>
                 <output>${qty}</output>
                 <button type="button" data-qty="${p.id}" data-delta="-1" aria-label="تقليل الكمية"${qty <= 1 ? ' disabled' : ''}>−</button>
               </div>
@@ -65,7 +67,7 @@ withCatalog(root, ({ products }) => {
     if (t.dataset.qty) {
       const id = Number(t.dataset.qty)
       const line = cartLines(products).find((l) => l.id === id)
-      setQty(id, line.qty + Number(t.dataset.delta))
+      setQty(id, line.qty + Number(t.dataset.delta), maxPurchasable(line.product))
     } else if (t.dataset.remove) {
       const p = products.find((x) => x.id === Number(t.dataset.remove))
       removeFromCart(p.id)

@@ -1,4 +1,5 @@
 import { KEYS, read, write, remove } from './storage.js'
+import { maxPurchasable } from './stock.js'
 
 export const MAX_QTY = 99
 export const SHIPPING = Object.freeze({ fee: 20, freeFrom: 300 })
@@ -18,16 +19,42 @@ export function getCart() {
     : []
 }
 
-export function addToCart(id, qty = 1) {
+// تُرجع عدد القطع التي أُضيفت فعلًا بعد مراعاة المخزون
+export function addToCart(id, qty = 1, max = MAX_QTY) {
   const cart = getCart()
   const item = cart.find((i) => i.id === id)
-  if (item) item.qty = clampQty(item.qty + qty)
-  else cart.push({ id, qty: clampQty(qty) })
+  const before = item?.qty ?? 0
+  const after = Math.min(clampQty(before + qty), max)
+  if (after <= before) return 0
+  if (item) item.qty = after
+  else cart.push({ id, qty: after })
   write(KEYS.cart, cart)
+  return after - before
 }
 
-export function setQty(id, qty) {
-  write(KEYS.cart, getCart().map((i) => (i.id === id ? { ...i, qty: clampQty(qty) } : i)))
+export function setQty(id, qty, max = MAX_QTY) {
+  write(KEYS.cart, getCart().map((i) => (i.id === id ? { ...i, qty: Math.min(clampQty(qty), max) } : i)))
+}
+
+// يطابق السلة مع المخزون الحالي ويُرجع رسائل بما تغيّر
+export function syncCart(products) {
+  const notes = []
+  const next = []
+  let changed = false
+  for (const item of getCart()) {
+    const product = products.find((p) => p.id === item.id)
+    const max = product ? maxPurchasable(product) : 0
+    if (!max) {
+      changed = true
+      notes.push(product ? `«${product.name}» لم يعد متوفرًا وأُزيل من السلة` : 'أُزيل من السلة منتج لم يعد موجودًا')
+    } else if (item.qty > max) {
+      changed = true
+      notes.push(`خُفّضت كمية «${product.name}» إلى ${max} حسب المتوفر`)
+      next.push({ id: item.id, qty: max })
+    } else next.push(item)
+  }
+  if (changed) write(KEYS.cart, next)
+  return notes
 }
 
 export const removeFromCart = (id) => write(KEYS.cart, getCart().filter((i) => i.id !== id))

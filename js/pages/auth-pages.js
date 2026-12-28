@@ -1,5 +1,5 @@
 import { $, renderLayout, toast } from '../ui.js'
-import { login, register, currentUser, safeNext } from '../auth.js'
+import { login, register, currentUser, safeNext, loginDemoAdmin } from '../auth.js'
 import { rules, bindForm } from '../forms.js'
 
 const page = document.body.dataset.page
@@ -29,6 +29,11 @@ function goNext(message) {
 }
 
 if (page === 'login') {
+  $('[data-demo-admin]').addEventListener('click', () => {
+    loginDemoAdmin()
+    location.assign(safeNext('admin.html'))
+  })
+
   bindForm($('[data-login]'), {
     email: rules.email,
     password: rules.required('اكتب كلمة المرور'),

@@ -13,3 +13,9 @@ export function toggleWishlist(id) {
   write(KEYS.wishlist, added ? [...list, id] : list.filter((x) => x !== id))
   return added
 }
+
+export function pruneWishlist(products) {
+  const list = getWishlist()
+  const next = list.filter((id) => products.some((p) => p.id === id))
+  if (next.length !== list.length) write(KEYS.wishlist, next)
+}

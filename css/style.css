@@ -356,3 +356,41 @@ code { font-family: ui-monospace, Consolas, monospace; background: var(--accent)
 .toast svg { width: 1.2rem; height: 1.2rem; flex: none; color: var(--primary-light); }
 .toast-error { border-inline-start-color: var(--danger); }
 .toast-error svg { color: oklch(75% 0.15 25); }
+
+/* ---------- حالة المخزون ---------- */
+.stock-note { font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.stock-note.is-low { color: var(--warn); }
+.stock-note.is-out { color: var(--danger); }
+.card.is-sold-out .thumb { filter: grayscale(.8); opacity: .7; }
+.btn:disabled[data-add], .btn:disabled[data-buy] { cursor: not-allowed; }
+.demo-box { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px dashed var(--border); display: grid; gap: .5rem; text-align: center; }
+
+/* ---------- الوضع الداكن ---------- */
+:root { --warn: oklch(52% 0.11 65); --surface: oklch(100% 0 0); --input-border: oklch(88% 0.015 135); --toast-bg: oklch(22% 0.02 150); --danger-soft: oklch(97% 0.02 25); color-scheme: light; }
+:root[data-theme="dark"] {
+  --primary: oklch(72% 0.13 150);
+  --primary-dark: oklch(81% 0.11 148);
+  --on-primary: oklch(17% 0.03 150);
+  --gold: oklch(75% 0.12 82);
+  --heading: oklch(95% 0.008 140);
+  --body: oklch(85% 0.01 140);
+  --muted-fg: oklch(72% 0.015 140);
+  --bg: oklch(18% 0.012 150);
+  --surface: oklch(22% 0.015 150);
+  --muted: oklch(24% 0.015 150);
+  --accent: oklch(30% 0.045 145);
+  --border: oklch(34% 0.022 145);
+  --danger: oklch(72% 0.16 25);
+  --warn: oklch(79% 0.13 75);
+  --input-border: oklch(40% 0.022 145);
+  --toast-bg: oklch(31% 0.022 150);
+  --danger-soft: oklch(27% 0.05 25);
+  color-scheme: dark;
+}
+.input { border-color: var(--input-border); }
+.input[aria-invalid="true"] { border-color: var(--danger); }
+.toast { background: var(--toast-bg); }
+[data-theme="dark"] .wish-btn { background: oklch(22% 0.015 150 / .92); }
+[data-theme="dark"] .site-footer { background: oklch(13% 0.008 150); }
+[data-theme="dark"] .footer-grid h3 { color: var(--heading); }
+.state-error, .form-error { background: var(--danger-soft); }

@@ -1,6 +1,7 @@
-import { $, renderLayout, productThumb, productCard, bindProductActions, withCatalog, emptyState, formatPrice, wishButton, toast, ICONS, params, loadingBlock } from '../ui.js'
+import { $, renderLayout, escapeHtml, stockNote, productThumb, productCard, bindProductActions, withCatalog, emptyState, formatPrice, wishButton, toast, ICONS, params, loadingBlock } from '../ui.js'
 import { findProduct, findCategory } from '../api.js'
-import { addToCart, MAX_QTY } from '../cart.js'
+import { addToCart } from '../cart.js'
+import { maxPurchasable } from '../stock.js'
 
 renderLayout('product')
 
@@ -25,26 +26,28 @@ withCatalog(root, ({ categories, products }) => {
   $('[data-crumb-current]').textContent = p.name
   $('[data-title]').textContent = p.name
 
+  const max = maxPurchasable(p)
+  const catName = escapeHtml(cat?.name ?? 'غير مصنّف')
+  const specs = [['الخامة', p.material], ['الضمان', p.warranty], ['التصنيف', cat?.name]].filter(([, value]) => value)
   let qty = 1
   root.innerHTML = `<div class="detail">
     <div class="detail-media">${productThumb(p, { eager: true })}</div>
     <div class="stack">
-      <a href="products.html?cat=${cat.id}" class="kicker">${cat.name}</a>
-      <h2>${p.name}</h2>
+      <a href="products.html?cat=${escapeHtml(p.category)}" class="kicker">${catName}</a>
+      <h2>${escapeHtml(p.name)}</h2>
       <p class="price">${formatPrice(p.price)}</p>
-      <p class="detail-desc">${p.description}</p>
+      ${stockNote(p)}
+      ${p.description ? `<p class="detail-desc">${escapeHtml(p.description)}</p>` : ''}
       <ul class="specs">
-        <li><span>الخامة</span><strong>${p.material}</strong></li>
-        <li><span>الضمان</span><strong>${p.warranty}</strong></li>
-        <li><span>التصنيف</span><strong>${cat.name}</strong></li>
+        ${specs.map(([label, value]) => `<li><span>${label}</span><strong>${escapeHtml(value)}</strong></li>`).join('')}
       </ul>
       <div class="buy-row">
         <div class="qty" role="group" aria-label="الكمية">
-          <button type="button" data-step="1" aria-label="زيادة الكمية">+</button>
+          <button type="button" data-step="1" aria-label="زيادة الكمية"${max <= 1 ? ' disabled' : ''}>+</button>
           <output data-qty aria-live="polite">1</output>
           <button type="button" data-step="-1" aria-label="تقليل الكمية" disabled>−</button>
         </div>
-        <button type="button" class="btn btn-primary" data-buy>${ICONS.cart}أضف إلى السلة</button>
+        <button type="button" class="btn btn-primary" data-buy${max ? '' : ' disabled'}>${ICONS.cart}${max ? 'أضف إلى السلة' : 'غير متوفر'}</button>
         ${wishButton(p, 'wish-inline')}
       </div>
       <a href="products.html" class="link-more">العودة إلى المنتجات ${ICONS.arrow}</a>
@@ -54,14 +57,14 @@ withCatalog(root, ({ categories, products }) => {
   root.addEventListener('click', (e) => {
     const step = e.target.closest('[data-step]')
     if (step) {
-      qty = Math.max(1, Math.min(qty + Number(step.dataset.step), MAX_QTY))
+      qty = Math.max(1, Math.min(qty + Number(step.dataset.step), Math.max(1, max)))
       $('[data-qty]').textContent = qty
       $('[data-step="-1"]').disabled = qty === 1
-      $('[data-step="1"]').disabled = qty === MAX_QTY
+      $('[data-step="1"]').disabled = qty >= max
     }
     if (e.target.closest('[data-buy]')) {
-      addToCart(p.id, qty)
-      toast(`تمت إضافة ${qty} × «${p.name}» إلى السلة`, { link: { href: 'cart.html', label: 'عرض السلة' } })
+      const added = addToCart(p.id, qty, max)
+      toast(added ? `تمت إضافة ${added} × «${p.name}» إلى السلة` : `أضفت كل الكمية المتوفرة من «${p.name}»`, { type: added ? 'success' : 'error', link: { href: 'cart.html', label: 'عرض السلة' } })
     }
   })
   bindProductActions(root, products)

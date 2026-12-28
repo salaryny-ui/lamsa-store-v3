@@ -1,13 +1,14 @@
 import { $, renderLayout, withCatalog, emptyState, formatPrice, summaryRows, escapeHtml, toast, ICONS, loadingBlock } from '../ui.js'
-import { cartLines, calcTotals, clearCart } from '../cart.js'
+import { cartLines, calcTotals, clearCart, syncCart } from '../cart.js'
+import { getFreshCatalog } from '../api.js'
+import { placeOrder } from '../services/orders.js'
+import { CITIES } from '../config.js'
 import { requireUser } from '../auth.js'
 import { rules, bindForm, field } from '../forms.js'
-import { KEYS, read, write } from '../storage.js'
 
 const user = requireUser()
 renderLayout('checkout')
 
-const CITIES = ['غزة', 'خانيونس', 'رفح', 'دير البلح', 'النصيرات', 'جباليا', 'رام الله', 'نابلس', 'الخليل', 'بيت لحم', 'جنين']
 const PAYMENTS = {
   cod: 'الدفع عند الاستلام',
   card: 'بطاقة ائتمان (تجريبي)',
@@ -78,7 +79,7 @@ if (user) withCatalog(root, ({ products }) => {
     <aside class="summary" aria-labelledby="review-title">
       <h2 id="review-title"><span class="step">4</span>مراجعة الطلب</h2>
       <ul class="review-list">${lines.map(({ product: p, qty }) => `
-        <li><img src="${p.image}" alt="" width="56" height="56" loading="lazy"><span>${p.name}<small>${qty} × ${formatPrice(p.price)}</small></span><b>${formatPrice(qty * p.price)}</b></li>`).join('')}
+        <li><img src="${escapeHtml(p.image)}" alt="" width="56" height="56" loading="lazy"><span>${escapeHtml(p.name)}<small>${qty} × ${formatPrice(p.price)}</small></span><b>${formatPrice(qty * p.price)}</b></li>`).join('')}
       </ul>
       ${summaryRows(totals)}
       <p class="form-error" role="alert" data-form-error hidden></p>
@@ -106,7 +107,11 @@ if (user) withCatalog(root, ({ products }) => {
     cardExpiry: rules.expiry,
     cardCvv: rules.cvv,
   }, async (data) => {
-    const finalLines = cartLines(products)
+    // نجلب المخزون والأسعار من جديد قبل تأكيد الطلب
+    const fresh = await getFreshCatalog()
+    const changes = syncCart(fresh.products)
+    if (changes.length) throw new Error(`${changes.join('، ')}. حدّث الصفحة لمراجعة طلبك`)
+    const finalLines = cartLines(fresh.products)
     if (!finalLines.length) throw new Error('سلتك أصبحت فارغة، أضف منتجات أولًا')
     const finalTotals = calcTotals(finalLines)
     const order = {
@@ -118,7 +123,7 @@ if (user) withCatalog(root, ({ products }) => {
       customer: { name: data.name.trim(), phone: data.phone.trim(), email: data.email.trim(), city: data.city, address: data.address.trim(), notes: data.notes.trim() },
       payment: data.payment === 'card' ? `${PAYMENTS.card} تنتهي بـ ${data.cardNumber.replace(/\s/g, '').slice(-4)}` : PAYMENTS[data.payment],
     }
-    write(KEYS.orders, [...read(KEYS.orders, []), order])
+    await placeOrder(order)
     clearCart()
     showSuccess(order)
   })
