@@ -5,6 +5,10 @@ export const KEYS = Object.freeze({
   users: 'lamsa-users',
   session: 'lamsa-session',
   orders: 'lamsa-orders',
+  db: 'lamsa-db',
+  signal: 'lamsa-data',
+  theme: 'lamsa-theme',
+  sidebar: 'lamsa-sidebar',
 })
 
 export function read(key, fallback) {

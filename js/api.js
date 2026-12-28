@@ -1,28 +1,13 @@
-import offlineCatalog from '../data/products.json' with { type: 'json' }
+import { load, refresh } from './data/store.js'
 
-const API_URL = 'data/products.json'
-let catalogPromise = null
-
-function validate(data) {
-  if (!Array.isArray(data?.products) || !Array.isArray(data?.categories)) {
-    throw new Error('وصلت بيانات غير صالحة من الخادم')
-  }
-  return data
+export async function getCatalog() {
+  const [categories, products] = await Promise.all([load('categories'), load('products')])
+  return { categories, products }
 }
 
-async function fetchCatalog() {
-  if (location.protocol === 'file:') return validate(offlineCatalog)
-  const response = await fetch(API_URL)
-  if (!response.ok) throw new Error(`تعذّر الاتصال بالخادم (رمز ${response.status})`)
-  return validate(await response.json())
-}
-
-export function getCatalog() {
-  catalogPromise ??= fetchCatalog().catch((error) => {
-    catalogPromise = null
-    throw error
-  })
-  return catalogPromise
+export async function getFreshCatalog() {
+  const [categories, products] = await Promise.all([load('categories'), refresh('products')])
+  return { categories, products }
 }
 
 export const findProduct = (products, id) => products.find((p) => p.id === Number(id))
