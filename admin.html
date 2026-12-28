@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>لوحة المعلومات | لوحة تحكم لمسة</title>
+  <meta name="description" content="إحصائيات متجر لمسة.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1f5f36">
+  <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Noto+Kufi+Arabic:wght@700;800&display=swap">
+  <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem('lamsa-theme'))||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body data-page="admin" data-auth="required" class="admin">
+  <a href="#main" class="skip-link">تخطَّ إلى المحتوى</a>
+  <div class="admin-app">
+    <aside class="sidebar" id="sidebar" aria-label="القائمة الجانبية"></aside>
+    <div class="sidebar-backdrop" data-backdrop hidden></div>
+    <div class="admin-main">
+      <header class="topbar" data-topbar></header>
+      <main id="main" class="admin-content">
+        <div class="admin-head">
+          <div><span class="kicker">نظرة عامة</span><h1>لوحة المعلومات</h1><div class="gold-bar"></div></div>
+          <div class="segmented" role="group" aria-label="الفترة الزمنية" data-period></div>
+        </div>
+        <div data-dashboard></div>
+      </main>
+    </div>
+  </div>
+  <noscript><p class="center">لوحة التحكم تحتاج إلى تفعيل JavaScript.</p></noscript>
+  <script src="js/build/admin.js" defer></script>
+</body>
+</html>
