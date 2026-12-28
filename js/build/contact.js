@@ -1,11 +1,16 @@
 (() => {
+  // js/storage.js
   var KEYS = Object.freeze({
     cart: "lamsa-cart",
     wishlist: "lamsa-wishlist",
     coupon: "lamsa-coupon",
     users: "lamsa-users",
     session: "lamsa-session",
-    orders: "lamsa-orders"
+    orders: "lamsa-orders",
+    db: "lamsa-db",
+    signal: "lamsa-data",
+    theme: "lamsa-theme",
+    sidebar: "lamsa-sidebar"
   });
   function read(key, fallback) {
     try {
@@ -14,11 +19,40 @@
       return fallback;
     }
   }
+  function write(key, value) {
+    localStorage.setItem(key, JSON.stringify(value));
+    window.dispatchEvent(new CustomEvent("lamsa:change", { detail: { key } }));
+  }
   function remove(key) {
     localStorage.removeItem(key);
     window.dispatchEvent(new CustomEvent("lamsa:change", { detail: { key } }));
   }
 
+  // js/data/store.js
+  var cache = /* @__PURE__ */ new Map();
+  var simulate = new URLSearchParams(location.search).get("simulate");
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEYS.signal || !e.newValue) return;
+    const { resource } = JSON.parse(e.newValue);
+    cache.delete(resource);
+    window.dispatchEvent(new CustomEvent("lamsa:data", { detail: { resource, remote: true } }));
+  });
+
+  // js/config.js
+  var ORDER_STATUSES = Object.freeze({
+    pending: { label: "\u0642\u064A\u062F \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631", en: "Pending", icon: "clock" },
+    processing: { label: "\u0642\u064A\u062F \u0627\u0644\u062A\u062C\u0647\u064A\u0632", en: "Processing", icon: "box" },
+    delivered: { label: "\u062A\u0645 \u0627\u0644\u062A\u0648\u0635\u064A\u0644", en: "Delivered", icon: "check" },
+    cancelled: { label: "\u0645\u0644\u063A\u0649", en: "Cancelled", icon: "close" }
+  });
+  var STOCK_STATUSES = Object.freeze({
+    in: { label: "\u0645\u062A\u0648\u0641\u0631", icon: "check" },
+    low: { label: "\u0645\u062E\u0632\u0648\u0646 \u0645\u0646\u062E\u0641\u0636", icon: "alert" },
+    out: { label: "\u0646\u0641\u062F\u062A \u0627\u0644\u0643\u0645\u064A\u0629", icon: "close" },
+    off: { label: "\u0627\u0644\u0628\u064A\u0639 \u0645\u0648\u0642\u0648\u0641", icon: "pause" }
+  });
+
+  // js/cart.js
   var MAX_QTY = 99;
   var SHIPPING = Object.freeze({ fee: 20, freeFrom: 300 });
   var COUPONS = Object.freeze({
@@ -31,16 +65,46 @@
   }
   var cartCount = () => getCart().reduce((sum, i) => sum + i.qty, 0);
 
+  // js/wishlist.js
   function getWishlist() {
     const saved = read(KEYS.wishlist, []);
     return Array.isArray(saved) ? saved.filter(Number.isInteger) : [];
   }
 
+  // js/theme.js
+  var ICON = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  var SUN = ICON('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
+  var MOON = ICON('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+  var current = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  function paint(button) {
+    const dark = current() === "dark";
+    button.innerHTML = dark ? SUN : MOON;
+    button.setAttribute("aria-pressed", String(dark));
+    button.setAttribute("aria-label", "\u0627\u0644\u0648\u0636\u0639 \u0627\u0644\u062F\u0627\u0643\u0646");
+    button.title = dark ? "\u0627\u0644\u062A\u0628\u062F\u064A\u0644 \u0625\u0644\u0649 \u0627\u0644\u0648\u0636\u0639 \u0627\u0644\u0641\u0627\u062A\u062D" : "\u0627\u0644\u062A\u0628\u062F\u064A\u0644 \u0625\u0644\u0649 \u0627\u0644\u0648\u0636\u0639 \u0627\u0644\u062F\u0627\u0643\u0646";
+  }
+  function bindThemeToggle(button) {
+    paint(button);
+    button.addEventListener("click", () => {
+      const next = current() === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      write(KEYS.theme, next);
+      paint(button);
+    });
+    window.addEventListener("storage", (e) => {
+      if (e.key !== KEYS.theme) return;
+      document.documentElement.dataset.theme = read(KEYS.theme, "light");
+      paint(button);
+    });
+  }
+
+  // js/auth.js
   var getUsers = () => {
     const users = read(KEYS.users, []);
     return Array.isArray(users) ? users : [];
   };
   var publicUser = ({ name, email }) => ({ name, email });
+  var DEMO_ADMIN = Object.freeze({ name: "\u0645\u062F\u064A\u0631 \u0627\u0644\u0645\u062A\u062C\u0631", email: "admin@lamsa.example" });
   function currentUser() {
     const session = read(KEYS.session, null);
     const user2 = session && getUsers().find((u) => u.email === session.email);
@@ -48,12 +112,16 @@
   }
   var logout = () => remove(KEYS.session);
 
+  // js/ui.js
   var $ = (selector, root = document) => root.querySelector(selector);
-  function escapeHtml(text) {
-    const div = document.createElement("div");
-    div.textContent = text;
-    return div.innerHTML;
-  }
+  var ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  var escapeHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ENTITIES[c]);
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (img.tagName !== "IMG" || img.dataset.fallback) return;
+    img.dataset.fallback = "true";
+    img.src = "images/logo.svg";
+  }, true);
   var svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   var ICONS = {
     cart: svg('<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>'),
@@ -69,13 +137,14 @@
     tag: svg('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/>')
   };
   function toast(message, { type = "success", link } = {}) {
-    let box = $(".toasts");
+    const host = $("dialog[open]") ?? document.body;
+    let box = $(":scope > .toasts", host);
     if (!box) {
       box = document.createElement("div");
       box.className = "toasts";
       box.setAttribute("role", "status");
       box.setAttribute("aria-live", "polite");
-      document.body.append(box);
+      host.append(box);
     }
     const el = document.createElement("div");
     el.className = `toast toast-${type}`;
@@ -131,6 +200,7 @@
         <nav class="nav" id="main-nav" aria-label="\u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629"><ul>${links}</ul></nav>
         <div class="header-actions">
           <div class="account" data-account>${accountHtml()}</div>
+          <button type="button" class="icon-btn" data-theme-toggle></button>
           <a href="wishlist.html" class="icon-btn" data-wish-link>${ICONS.heart}<span class="count" data-count-wishlist hidden></span></a>
           <a href="cart.html" class="icon-btn" data-cart-link>${ICONS.cart}<span class="count" data-count-cart hidden></span></a>
           <button type="button" class="icon-btn menu-btn" aria-controls="main-nav" aria-expanded="false" aria-label="\u0641\u062A\u062D \u0627\u0644\u0642\u0627\u0626\u0645\u0629">${ICONS.menu}</button>
@@ -149,6 +219,7 @@
           <li><a href="login.html">\u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644</a></li>
           <li><a href="register.html">\u0625\u0646\u0634\u0627\u0621 \u062D\u0633\u0627\u0628</a></li>
           <li><a href="checkout.html">\u0625\u062A\u0645\u0627\u0645 \u0627\u0644\u0637\u0644\u0628</a></li>
+          <li><a href="admin.html">\u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645</a></li>
         </ul></div>
         <div><h3>\u062A\u0648\u0627\u0635\u0644 \u0645\u0639\u0646\u0627</h3><ul>
           <li><a href="tel:+970599000000" dir="ltr">+970 599 000 000</a></li>
@@ -156,8 +227,9 @@
           <li>\u063A\u0632\u0629 \u2014 \u0641\u0644\u0633\u0637\u064A\u0646</li>
         </ul></div>
       </div>
-      <p class="footer-copy">\xA9 ${( new Date()).getFullYear()} \u0644\u0645\u0633\u0629 \u0644\u0644\u0625\u0643\u0633\u0633\u0648\u0627\u0631\u0627\u062A. \u062C\u0645\u064A\u0639 \u0627\u0644\u062D\u0642\u0648\u0642 \u0645\u062D\u0641\u0648\u0638\u0629.</p>
+      <p class="footer-copy">\xA9 ${(/* @__PURE__ */ new Date()).getFullYear()} \u0644\u0645\u0633\u0629 \u0644\u0644\u0625\u0643\u0633\u0633\u0648\u0627\u0631\u0627\u062A. \u062C\u0645\u064A\u0639 \u0627\u0644\u062D\u0642\u0648\u0642 \u0645\u062D\u0641\u0648\u0638\u0629.</p>
     </footer>`;
+    bindThemeToggle($("[data-theme-toggle]"));
     const menuBtn = $(".menu-btn");
     menuBtn.addEventListener("click", () => {
       const open = $("#main-nav").classList.toggle("open");
@@ -180,6 +252,7 @@
     });
   }
 
+  // js/forms.js
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   var rules = {
     required: (message) => (v) => v.trim() ? "" : message,
@@ -202,7 +275,7 @@
       const m = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(v.trim());
       if (!m) return "\u0627\u0644\u0635\u064A\u063A\u0629 MM/YY";
       const end = new Date(2e3 + Number(m[2]), Number(m[1]));
-      return end >  new Date() ? "" : "\u0627\u0644\u0628\u0637\u0627\u0642\u0629 \u0645\u0646\u062A\u0647\u064A\u0629";
+      return end > /* @__PURE__ */ new Date() ? "" : "\u0627\u0644\u0628\u0637\u0627\u0642\u0629 \u0645\u0646\u062A\u0647\u064A\u0629";
     },
     cvv: (v) => /^\d{3}$/.test(v.trim()) ? "" : "3 \u0623\u0631\u0642\u0627\u0645"
   };
@@ -251,6 +324,7 @@
     });
   }
 
+  // js/pages/contact.js
   renderLayout("contact");
   var form = $("[data-contact]");
   var user = currentUser();
